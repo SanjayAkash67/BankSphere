@@ -1,10 +1,4 @@
 
-/* ============================================================
-   BANKSPHERE - SPRINT 1 COMPLETE DATABASE SCRIPT
-   SQL Server | Database: BankSphereDB
-   Covers: S1-T3, S1-T4 and S1-T5
-   ============================================================ */
-
 USE master;
 GO
 
@@ -562,4 +556,266 @@ UNION ALL
 
 SELECT 'FraudFlag', COUNT(*)
 FROM dbo.FraudFlag;
+GO
+
+
+
+USE BankSphereDB;
+GO
+
+
+PRINT '========== ADDITIONAL CHECK CONSTRAINT TESTS ==========';
+
+-- Test invalid Account Status
+BEGIN TRY
+    INSERT INTO dbo.Account
+        (CustomerID, AccountType, Balance, OpenedDate, Status)
+    VALUES
+        (1, N'Savings', 1000, '2026-01-01', N'Dormant');
+
+    PRINT 'FAIL: Invalid Account Status accepted.';
+END TRY
+BEGIN CATCH
+    PRINT 'PASS: Invalid Account Status rejected.';
+END CATCH;
+
+
+-- Test invalid Transaction Type
+BEGIN TRY
+    INSERT INTO dbo.[Transaction]
+        (AccountID, TransactionType, Amount)
+    VALUES
+        (1, N'Payment', 500);
+
+    PRINT 'FAIL: Invalid Transaction Type accepted.';
+END TRY
+BEGIN CATCH
+    PRINT 'PASS: Invalid Transaction Type rejected.';
+END CATCH;
+
+
+-- Test invalid Card Status
+BEGIN TRY
+    INSERT INTO dbo.Card
+        (AccountID, CardNumberMasked, ExpiryDate, Status)
+    VALUES
+        (1, N'**** **** **** 9998',
+         '2029-01-01', N'Disabled');
+
+    PRINT 'FAIL: Invalid Card Status accepted.';
+END TRY
+BEGIN CATCH
+    PRINT 'PASS: Invalid Card Status rejected.';
+END CATCH;
+
+
+-- Test valid Card Status
+BEGIN TRY
+    INSERT INTO dbo.Card
+        (AccountID, CardNumberMasked, ExpiryDate, Status)
+    VALUES
+        (1, N'**** **** **** 9997',
+         '2029-01-01', N'Active');
+
+    PRINT 'PASS: Valid Card Status accepted.';
+END TRY
+BEGIN CATCH
+    PRINT 'FAIL: Valid Card Status rejected.';
+    PRINT ERROR_MESSAGE();
+END CATCH;
+
+
+/* ============================================================
+   2. NOT NULL CONSTRAINT TESTS
+   ============================================================ */
+
+PRINT '========== NOT NULL CONSTRAINT TESTS ==========';
+
+
+-- Customer FirstName
+BEGIN TRY
+    INSERT INTO dbo.Customer
+        (FirstName, LastName, Email, NationalID)
+    VALUES
+        (NULL, N'Test', N'nulltest1@gmail.com', N'NULL001');
+
+    PRINT 'FAIL: Customer NULL value accepted.';
+END TRY
+BEGIN CATCH
+    PRINT 'PASS: Customer NOT NULL constraint working.';
+END CATCH;
+
+
+-- Branch BranchName
+BEGIN TRY
+    INSERT INTO dbo.Branch (BranchName, City)
+    VALUES (NULL, N'Chennai');
+
+    PRINT 'FAIL: Branch NULL value accepted.';
+END TRY
+BEGIN CATCH
+    PRINT 'PASS: Branch NOT NULL constraint working.';
+END CATCH;
+
+
+-- Account CustomerID
+BEGIN TRY
+    INSERT INTO dbo.Account
+        (CustomerID, AccountType, Balance, OpenedDate)
+    VALUES
+        (NULL, N'Savings', 1000, '2026-01-01');
+
+    PRINT 'FAIL: Account NULL value accepted.';
+END TRY
+BEGIN CATCH
+    PRINT 'PASS: Account NOT NULL constraint working.';
+END CATCH;
+
+
+-- Transaction AccountID
+BEGIN TRY
+    INSERT INTO dbo.[Transaction]
+        (AccountID, TransactionType, Amount)
+    VALUES
+        (NULL, N'Deposit', 100);
+
+    PRINT 'FAIL: Transaction NULL value accepted.';
+END TRY
+BEGIN CATCH
+    PRINT 'PASS: Transaction NOT NULL constraint working.';
+END CATCH;
+
+
+-- Card AccountID
+BEGIN TRY
+    INSERT INTO dbo.Card
+        (AccountID, CardNumberMasked, ExpiryDate)
+    VALUES
+        (NULL, N'**** **** **** 9996', '2029-01-01');
+
+    PRINT 'FAIL: Card NULL value accepted.';
+END TRY
+BEGIN CATCH
+    PRINT 'PASS: Card NOT NULL constraint working.';
+END CATCH;
+
+
+-- FraudFlag TransactionID
+BEGIN TRY
+    INSERT INTO dbo.FraudFlag (TransactionID, Reason)
+    VALUES (NULL, N'NULL constraint test');
+
+    PRINT 'FAIL: FraudFlag NULL value accepted.';
+END TRY
+BEGIN CATCH
+    PRINT 'PASS: FraudFlag NOT NULL constraint working.';
+END CATCH;
+
+
+/* ============================================================
+   3. DISPLAY ALL CONSTRAINTS
+   ============================================================ */
+
+PRINT '========== DATABASE CONSTRAINT DETAILS ==========';
+
+SELECT
+    TABLE_NAME,
+    CONSTRAINT_NAME,
+    CONSTRAINT_TYPE
+FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
+WHERE TABLE_SCHEMA = 'dbo'
+ORDER BY TABLE_NAME, CONSTRAINT_TYPE;
+
+
+/* ============================================================
+   4. DISPLAY ALL FOREIGN KEY RELATIONSHIPS
+   ============================================================ */
+
+PRINT '========== FOREIGN KEY RELATIONSHIPS ==========';
+
+SELECT
+    fk.name AS ForeignKeyName,
+    OBJECT_NAME(fk.parent_object_id) AS ChildTable,
+    COL_NAME(fkc.parent_object_id,
+             fkc.parent_column_id) AS ChildColumn,
+    OBJECT_NAME(fk.referenced_object_id) AS ParentTable,
+    COL_NAME(fkc.referenced_object_id,
+             fkc.referenced_column_id) AS ParentColumn
+FROM sys.foreign_keys AS fk
+INNER JOIN sys.foreign_key_columns AS fkc
+    ON fk.object_id = fkc.constraint_object_id
+ORDER BY ChildTable;
+
+
+/* ============================================================
+   5. VERIFY DATABASE REFERENTIAL INTEGRITY
+   ============================================================ */
+
+PRINT '========== REFERENTIAL INTEGRITY CHECK ==========';
+
+DBCC CHECKCONSTRAINTS WITH ALL_CONSTRAINTS;
+
+
+/* ============================================================
+   6. FINAL RECORD COUNT VERIFICATION
+   ============================================================ */
+
+PRINT '========== FINAL RECORD COUNT VERIFICATION ==========';
+
+SELECT
+    TableName,
+    RecordCount,
+    CASE
+        WHEN RecordCount = 10 THEN 'PASS'
+        ELSE 'CHECK REQUIRED'
+    END AS VerificationStatus
+FROM
+(
+    SELECT N'Customer' AS TableName,
+           COUNT(*) AS RecordCount
+    FROM dbo.Customer
+
+    UNION ALL
+
+    SELECT N'Branch', COUNT(*)
+    FROM dbo.Branch
+
+    UNION ALL
+
+    SELECT N'Account', COUNT(*)
+    FROM dbo.Account
+
+    UNION ALL
+
+    SELECT N'Transaction', COUNT(*)
+    FROM dbo.[Transaction]
+
+    UNION ALL
+
+    SELECT N'Card', COUNT(*)
+    FROM dbo.Card
+
+    UNION ALL
+
+    SELECT N'FraudFlag', COUNT(*)
+    FROM dbo.FraudFlag
+) AS FinalCounts;
+
+
+/* ============================================================
+   7. FINAL SPRINT 1 COMPLETION MESSAGE
+   ============================================================ */
+
+PRINT '===============================================';
+PRINT 'BANKSPHERE SPRINT 1 DATABASE VERIFICATION DONE';
+PRINT 'Six tables verified.';
+PRINT 'Primary keys and foreign keys implemented.';
+PRINT 'UNIQUE constraints implemented and tested.';
+PRINT 'CHECK constraints implemented and tested.';
+PRINT 'DEFAULT constraints implemented and tested.';
+PRINT 'NOT NULL constraints tested.';
+PRINT 'Referential integrity checked.';
+PRINT 'Final record counts displayed.';
+PRINT '===============================================';
+
 GO
